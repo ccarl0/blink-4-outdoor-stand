@@ -1,0 +1,80 @@
+partdown 3
+part "Testa con sfera" {
+  use base = part("base.part")
+  material "PETG"
+  color "#232427"
+  // why: printed solid so the hooks and ball are as strong as PETG allows
+  made by print(walls: 4, infill: 100)
+  or made by print(process: "SLS"), material "PA12"
+
+  param neck_d = 7 mm in 5..10 mm "Diametro collo"
+  // why: room for the head disc to clear the bell when aimed up to 35 deg
+  param lift = 2.2 mm in 1..4 mm "Distanza testa-sfera"
+  // why: the camera's opening measures 16.5 mm; the hooks pass it with about 0.25 mm a side, and only the lips have to squeeze through
+  param head_d = 22.4 mm in 18..30 mm "Diametro testa"
+  param head_t = 4.7 mm in 3..7 mm "Spessore disco testa"
+  param lug_r = 8 mm in 6..13 mm "Raggio esterno ganci"
+  // why: hook wall and height from fit-test piece 2-2, which clicked in and held best on the real camera
+  param lug_w = 1.5 mm in 0.6..3 mm "Spessore ganci"
+  param lug_h = 2.4 mm in 1.5..4 mm "Altezza ganci"
+  // why: eight hooks all round, in place of three arcs, as the person asked
+  param finger_n: count = 8 in 4..12 "Numero ganci"
+  // why: the narrow cut between neighbouring hooks lets each one bend on its own
+  param gap_w = 1 mm in 0.6..2 mm "Taglio tra i ganci"
+  // why: halfway between fit-test pieces 2-2 (0.5 mm) and 2-3 (0.6 mm)
+  param lip = 0.55 mm in 0..1.5 mm "Dente sui ganci"
+  // why: free space behind and under the hooks so they can flex inward and snap into the camera
+  param flex_gap = 1.5 mm in 0.8..3 mm "Spazio dietro i ganci"
+  param relief_d = 3.2 mm in 0..4 mm "Profondita scarico ganci"
+  param slit_w = 0.8 mm in 0.6..1.5 mm "Fessura esterna ganci"
+
+  // why: the person asked for a ball 0.4 mm wider than the socket was sized for, for a tighter hold; the base stays as printed
+  param ball_grow = 0.4 mm in 0..0.8 mm "Sfera piu larga della sede"
+  let r_ball = (base.ball_d + ball_grow) / 2
+  // why: the head stays where it was, so it still clears the bell
+  let seat_d = base.ball_d / 2 + lift
+  let top_d = seat_d + head_t
+  let wedge = formula(a, span, is: polygon([[0, 0], [20 mm * cos(a - span / 2), 20 mm * sin(a - span / 2)], [20 mm * cos(a), 20 mm * sin(a)], [20 mm * cos(a + span / 2), 20 mm * sin(a + span / 2)]]))
+  let ring = formula(ri, ro, is: circle(r: ro) - circle(r: ri))
+  let finger_span = 360 deg / finger_n - gap_w / lug_r * 1 rad
+  let fingers = formula(grow, is: spin(ring(lug_r - lug_w, lug_r + grow) & wedge(0 deg, finger_span), count: finger_n))
+
+  // The ball that clicks into the bell
+  sketch ball_profile on xz { half = path([0, 0 - r_ball], arc([0, r_ball], through: [r_ball, 0])) }
+  ball = revolve(ball_profile, axis: y)
+  // why: a small flat underneath lets the ball stand on the bed with no supports; it stays inside the socket at every aim
+  flat = cut(below: xy(-0.7 * r_ball))
+
+  // Short neck from the ball to the head
+  neck = tube(along: [[0, 0, 0], [0, 0, seat_d + 0.5 mm]], d: neck_d)
+
+  // Head disc that the camera twists onto
+  sketch head_plan on xy(seat_d) { outline = circle(d: head_d) }
+  head = extrude(head_plan, head_t)
+  head_rim = chamfer(edges(head.end, head.sides), 0.5 mm)
+  head_under = chamfer(edges(head.start, head.sides), 0.4 mm)
+
+  // Snap ring: eight hooks all round a solid central hub
+  // why: a gap behind the hooks lets them flex
+  sketch lug_plan on xy(top_d) { lugs = fingers(0) + circle(r: lug_r - lug_w - flex_gap) }
+  lugs = extrude(lug_plan, lug_h)
+
+  // why: one even ring groove frees the hooks down into the disc, so each bends like a spring finger instead of a stiff wall; without it they would be too stiff to pass the opening
+  sketch relief_plan on xy(top_d) { relief = ring(lug_r - lug_w - flex_gap, lug_r + slit_w) - fingers(0) }
+  relief = cut(relief_plan, depth: relief_d)
+
+  // rough: lip along the top of each hook
+  sketch lip_plan on xy(top_d + lug_h - 0.8 mm) { lips = fingers(lip) }
+  lips = extrude(lip_plan, 0.8 mm)
+  // why: a sloped top on each lip guides it into the opening, so pushing the camera on bends the hooks in
+  lip_lead = chamfer(edges(lips.end, lips.sides), 0.4 mm)
+
+  // Centre dimple
+  frame lug_top = place(origin: [0, 0, top_d + lug_h], z: [0, 0, 1], x: [1, 0, 0])
+  center_mark = hole(lug_top, at: [0, 0], d: 1 mm, depth: 1.5 mm, countersink_d: 3.5 mm)
+
+  // The ball's centre, where it pivots in the bell
+  frame ball_center = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  // Prints standing on the ball's flat, head up
+  frame print_bed = place(origin: [0, 0, -0.7 * r_ball], z: [0, 0, -1], x: [1, 0, 0])
+}

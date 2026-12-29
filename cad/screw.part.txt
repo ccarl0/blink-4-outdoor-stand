@@ -1,0 +1,16 @@
+partdown 3
+part "Vite di blocco M3x6" {
+  bought
+  designation "ISO 4762 M3 x 6"
+  material "304 stainless"
+  color "#9aa0a6"
+
+  sketch head_plan on xy { outline = circle(d: 5.5 mm) }
+  cap = extrude(head_plan, 3 mm)
+  sketch shank_plan on xy { outline = circle(d: 3 mm) }
+  shank = extrude(shank_plan, 6 mm, down: true)
+  sketch socket_plan on cap.end { hex = ngon(6, across: 2.5 mm) }
+  hex_socket = cut(socket_plan, depth: 2 mm)
+
+  frame under_head = place(origin: [0, 0, 0], z: [0, 0, -1], x: [1, 0, 0])
+}

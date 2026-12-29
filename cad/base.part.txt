@@ -1,0 +1,94 @@
+partdown 3
+part "Base con campana" {
+  material "PETG"
+  color "#232427"
+  made by print(walls: 4, infill: 40)
+  or made by print(process: "SLS"), material "PA12"
+
+  // why: proportions measured from the photos of the original, scaled to the measured 54.5 mm base
+  param base_d = 54.5 mm in 44..70 mm "Diametro base"
+  param base_h = 5.8 mm in 4..9 mm "Spessore base"
+  param bell_d = 21.9 mm in 16..30 mm "Diametro campana"
+  param bell_h = 16.5 mm in 12..24 mm "Altezza campana sopra la base"
+  param ball_d = 13.6 mm in 10..18 mm "Diametro sfera"
+  // why: the ball's widest part must push past this lip to click in; 0.3 keeps the fingers near 1% strain in PETG
+  param snap = 0.3 mm in 0.1..0.6 mm "Sottosquadro bocca (scatto)"
+  // why: loose enough to aim by hand; the locking screw then clamps it
+  param clear = 0.15 mm in 0..0.4 mm "Gioco sfera nella sede"
+  param finger_t = 2.3 mm in 1.5..3.5 mm "Spessore dita"
+  param lean = 20 deg in 0..30 deg "Inclinazione di riposo"
+  param screw_d = 4.5 mm in 3..5.5 mm "Fori viti"
+  param screw_r = 19 mm in 14..26 mm "Distanza fori dal centro"
+
+  let r_ball = ball_d / 2
+  let rs = r_ball + clear
+  let mouth = r_ball - snap
+  let h = sqrt(rs * rs - mouth * mouth)
+  let bell_top = base_h + bell_h
+  let rb = bell_d / 2
+  let lead_top = r_ball + 1 mm
+  // why: about 2 mm of lead-in above the mouth, so roughly 3 mm of ball shows as on the original
+  let zc = bell_top - 2 mm - h
+  let bore_r = 5.5 mm
+  let fr = bore_r + finger_t
+  let gap = 0.7 mm
+  let shell_in = fr + gap
+  let dz = gap * 0.4142
+  let z1 = bell_top - 6.6 mm - (rb - fr)
+  let q = fr + gap / 2
+  let rib_in = rb + gap
+  let rib_out = rb + 3.5 mm
+  let zs = zc
+  let s = sin(lean)
+  let c = cos(lean)
+
+  // Round wall plate with a fully rounded rim
+  sketch base_profile on xz { half = polygon([[0, 0], [base_d / 2, 0], [base_d / 2, base_h], [0, base_h]], corner: [0, 0.6 mm, 3 mm, 0]) }
+  base = revolve(base_profile, axis: y)
+
+  // Bell that houses the ball joint
+  sketch bell_profile on xz { half = path([0, base_h - 1 mm], line([rb, base_h - 1 mm]), line([rb, bell_top - 6 mm]), arc([lead_top + 1 mm, bell_top], through: [rb - 1.1 mm, bell_top - 2.4 mm]), line([0, bell_top])) }
+  bell = revolve(bell_profile, axis: y)
+  bell_foot = fillet(edges(base, bell, concave), 1.2 mm)
+
+  // Small arrow mark on the front of the bell, as on the original
+  sketch arrow_plan on xz { arrow = stroke([[1.2 mm, base_h + 3.5 mm], [-1.2 mm, base_h + 5.5 mm], [1.2 mm, base_h + 7.5 mm]], width: 0.9 mm) }
+  arrow = cut(arrow_plan, depth: 0.3 mm, wrap: bell.side(seg[1]))
+
+  // Ball seat: a sphere a little larger than the ball, narrowed at the mouth, with a lead-in cone above
+  sketch seat_profile on xz { half = path([0, zc - rs], arc([mouth, zc + h], through: [rs, zc]), line([lead_top, bell_top]), line([lead_top, bell_top + 1 mm]), line([0, bell_top + 1 mm])) }
+  seat = cut(seat_profile, axis: y)
+
+  // Bore under the ball, so the socket wall is a thin tube that can flex
+  sketch bore_profile on xz { half = rect(bore_r, zc - base_h + 1.5 mm, center: [bore_r / 2, (zc + base_h - 1.5 mm) / 2]) }
+  bore = cut(bore_profile, axis: y)
+
+  // why: a hidden ring gap frees the fingers from the outer bell; it exits at 45 deg so it prints without supports
+  sketch gap_profile on xz { half = polygon([[fr, base_h], [shell_in, base_h], [shell_in, z1], [rb + 1 mm, z1 + rb + 1 mm - shell_in], [rb + 1 mm, z1 + dz + rb + 1 mm - fr], [fr, z1 + dz]]) }
+  ring_gap = cut(gap_profile, axis: y)
+
+  // Six slits split the socket into fingers that spring open as the ball clicks in
+  sketch slit_profile on xz { slit = polygon([[0 - q, base_h + 1 mm], [q, base_h + 1 mm], [q, z1 + dz / 2], [rb + 1.5 mm, z1 + dz / 2 + rb + 1.5 mm - q], [rb + 1.5 mm, bell_top + 1 mm], [0 - rb - 1.5 mm, bell_top + 1 mm], [0 - rb - 1.5 mm, z1 + dz / 2 + rb + 1.5 mm - q], [0 - q, z1 + dz / 2]]) }
+  slit = cut(slit_profile, depth: 1 mm, both: true)
+  more_slits = spin(slit, count: 3, about: z)
+
+  // Rib at the back for the locking screw; it stays clear of the fingers
+  sketch rib_profile on yz { rib = polygon([[shell_in + 0.3 mm, base_h - 0.5 mm], [rib_out, base_h - 0.5 mm], [rib_out, zs + 3.5 mm], [rib_in, zs + 3.5 mm], [rib_in, z1 + rib_in - shell_in], [shell_in + 0.3 mm, z1 + 0.3 mm]]) }
+  rib = extrude(rib_profile, 7 mm, both: true)
+  rib_top = chamfer(edges(rib.side(rib.edge[2]), rib.sides), 0.8 mm)
+
+  // why: an M3 screw through the rib presses the back finger onto the ball to lock the aim
+  frame screw_axis = place(origin: [0, rib_out, zs], z: [0, 1, 0], x: [1, 0, 0])
+  lock_hole = hole(screw_axis, at: [0, 0], thread: "M3", depth: rib_out - rib_in + 0.2 mm)
+
+  // Two countersunk screw holes, left and right of the bell
+  screws = hole(base.top, at: [[0 - screw_r, 0], [screw_r, 0]], d: screw_d, countersink_d: 8.5 mm)
+
+  // The head's ball sits here; its z is the head's resting direction
+  frame socket = place(origin: [0, 0, zc], z: [0, 0 - s, c], x: [1, 0, 0])
+  // Locking screw, shown backed off as when aiming
+  frame screw_seat = place(origin: [0, rib_out + 2.6 mm, zs], z: [0, 1, 0], x: [1, 0, 0])
+
+  // Prints base-down
+  frame print_bed = place(base.bottom, at: [0, 0])
+}
